@@ -1,0 +1,12 @@
+{
+  "name": "app-ts",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@solana/web3.js": "^1.95.0",
+    "bs58": "^6.0.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.0.0"
+  }
+}
