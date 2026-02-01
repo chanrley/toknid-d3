@@ -1,5 +1,6 @@
 from django.db import models
 from django.core.validators import MinValueValidator
+from django.utils import timezone
 
 
 class Estabelecimento(models.Model):
@@ -78,7 +79,7 @@ class Transacao(models.Model):
         validators=[MinValueValidator(0)]
     )
     signature = models.CharField(max_length=100, blank=True)
-    criada_em = models.DateTimeField(auto_now_add=True)
+    criada_em = models.DateTimeField(default=timezone.now)
     estabelecimento = models.ForeignKey(
         Estabelecimento,
         on_delete=models.PROTECT,

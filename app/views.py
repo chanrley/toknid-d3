@@ -4,6 +4,9 @@ from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 from django.conf import settings
 from django.db import transaction as db_transaction
+from django.db.models import Count, Sum
+from django.utils import timezone
+from datetime import datetime, timedelta
 from decimal import Decimal
 import json
 import os
@@ -41,7 +44,8 @@ def api_buscar_clientes(request):
 
 # Create your views here.
 def index(request):
-    return render(request, 'app/dashboard.html')
+    """Página inicial: mesmo conteúdo e KPIs do dashboard."""
+    return render(request, 'app/dashboard.html', _dashboard_context())
 
 
 def cria_transacao(request):
@@ -351,7 +355,23 @@ def campanhas(request):
     return render(request, 'app/campanhas.html')
 
 def clientes(request):
-    return render(request, 'app/clientes.html')
+    """Página de clientes com KPIs calculados."""
+    agora = datetime.now() if not getattr(settings, 'USE_TZ', True) else timezone.now()
+    trinta_dias_atras = agora - timedelta(days=30)
+    
+    # Total de clientes cadastrados
+    total_clientes = Cliente.objects.count()
+    
+    # Clientes ativos: clientes com pelo menos 1 transação nos últimos 30 dias
+    clientes_ativos_30d = Transacao.objects.filter(
+        criada_em__gte=trinta_dias_atras
+    ).aggregate(n=Count('cliente', distinct=True))['n'] or 0
+    
+    context = {
+        'total_clientes': total_clientes,
+        'clientes_ativos_30d': clientes_ativos_30d,
+    }
+    return render(request, 'app/clientes.html', context)
 
 def config_estabelecimento(request):
     return render(request, 'app/config_estabelecimento.html')
@@ -362,5 +382,37 @@ def config_regra_padrao(request):
 def configuracoes(request):
     return render(request, 'app/configuracoes.html')
 
+def _dashboard_context():
+    """Contexto comum para index e dashboard (KPIs dos últimos 90 dias)."""
+    agora = datetime.now() if not getattr(settings, 'USE_TZ', True) else timezone.now()
+    noventa_dias_atras = agora - timedelta(days=90)
+
+    clientes_ativos_count = Transacao.objects.filter(
+        criada_em__gte=noventa_dias_atras
+    ).aggregate(n=Count('cliente', distinct=True))['n'] or 0
+
+    # Soma moedas creditadas: últimos 90 dias vs período anterior (tudo antes de 90 dias)
+    moedas_ultimos_90 = Transacao.objects.filter(
+        criada_em__gte=noventa_dias_atras
+    ).aggregate(s=Sum('moedas_creditadas'))['s'] or Decimal('0')
+    moedas_anterior = Transacao.objects.filter(
+        criada_em__lt=noventa_dias_atras
+    ).aggregate(s=Sum('moedas_creditadas'))['s'] or Decimal('0')
+
+    if moedas_anterior and moedas_anterior > 0:
+        variacao = (moedas_ultimos_90 - moedas_anterior) / moedas_anterior * 100
+        pct_vs_anterior = round(float(variacao), 1)
+    elif moedas_ultimos_90 > 0:
+        pct_vs_anterior = 100.0
+    else:
+        pct_vs_anterior = 0.0
+
+    return {
+        'clientes_ativos': clientes_ativos_count,
+        'clientes_ativos_pct_vs_anterior': pct_vs_anterior,
+    }
+
+
 def dashboard(request):
-    return render(request, 'app/dashboard.html')
+    """Dashboard com KPIs calculados a partir das transações."""
+    return render(request, 'app/dashboard.html', _dashboard_context())

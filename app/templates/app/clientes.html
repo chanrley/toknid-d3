@@ -31,12 +31,12 @@
 <!-- KPIs -->
 <div class="tokn-kpis">
   <div class="tokn-kpi">
-    <div class="tokn-kpi-value">1477</div>
+    <div class="tokn-kpi-value">{{ total_clientes|default:0 }}</div>
     <div class="tokn-kpi-label">CLIENTES CADASTRADOS</div>
   </div>
 
   <div class="tokn-kpi">
-    <div class="tokn-kpi-value">925</div>
+    <div class="tokn-kpi-value">{{ clientes_ativos_30d|default:0 }}</div>
     <div class="tokn-kpi-label">CLIENTES ATIVOS (ÚLTIMOS 30 DIAS)</div>
   </div>
 

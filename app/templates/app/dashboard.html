@@ -29,9 +29,11 @@
 <section class="dash-block">
   <div class="tokn-kpis dash-kpis">
     <div class="tokn-kpi">
-      <div class="tokn-kpi-value">925</div>
-      <div class="tokn-kpi-label">CLIENTES ATIVOS</div>
-      <div class="dash-kpi-meta dash-kpi-meta--up">+18% vs período anterior</div>
+      <div class="tokn-kpi-value">{{ clientes_ativos|default:0 }}</div>
+      <div class="tokn-kpi-label">CLIENTES ATIVOS (ÚLTIMOS 90 DIAS)</div>
+      <div class="dash-kpi-meta {% if clientes_ativos_pct_vs_anterior >= 0 %}dash-kpi-meta--up{% else %}dash-kpi-meta--down{% endif %}">
+        {% if clientes_ativos_pct_vs_anterior >= 0 %}+{% endif %}{{ clientes_ativos_pct_vs_anterior }}% vs período anterior (moedas creditadas)
+      </div>
     </div>
 
     <div class="tokn-kpi">
