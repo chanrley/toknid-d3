@@ -3,14 +3,18 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 from django.conf import settings
+from django.db import transaction as db_transaction
+from decimal import Decimal
 import json
 import os
 import re
 import subprocess
 
+from app.models import Cliente, Campanha, Transacao, Estabelecimento
+
 # Create your views here.
 def index(request):
-    return render(request, 'app/index.html')
+    return render(request, 'app/dashboard.html')
 
 
 def cria_transacao(request):
@@ -125,6 +129,23 @@ def cria_transacao_mainnet_real(request):
     if erro_resp:
         return JsonResponse(erro_resp, status=400)
 
+    sucesso, resp = _executar_transacao_mainnet(dados)
+    if sucesso:
+        return JsonResponse({
+            "ok": True,
+            "tipo": "real",
+            "signature": resp["signature"],
+            "link": resp["explorer"],
+            "mensagem": "Transação enviada e confirmada na mainnet.",
+        })
+    return JsonResponse({"ok": False, "erro": resp.get("erro", "Transação falhou")}, status=400)
+
+
+def _executar_transacao_mainnet(dados):
+    """
+    Executa transação na mainnet via subprocess. Retorna (sucesso, result_dict).
+    result_dict: { sucesso, signature, explorer } em sucesso ou { erro } em falha.
+    """
     ts_dir = os.path.join(settings.BASE_DIR, "app", "ts")
     payload_stdin = json.dumps({
         "chave_privada_base58": dados["chave"],
@@ -147,31 +168,170 @@ def cria_transacao_mainnet_real(request):
         out = (proc.stdout or b"").decode("utf-8", errors="replace").strip()
         err_out = (proc.stderr or b"").decode("utf-8", errors="replace").strip()
         if proc.returncode != 0 and not out:
-            return JsonResponse({
-                "ok": False,
-                "erro": err_out or f"Processo Node retornou {proc.returncode}",
-            }, status=502)
+            return False, {"erro": err_out or f"Processo Node retornou {proc.returncode}"}
         try:
             result = json.loads(out.split("\n")[-1] if out.count("\n") else out)
         except json.JSONDecodeError:
-            return JsonResponse({"ok": False, "erro": out or err_out or "Resposta inválida do runner"}, status=502)
+            return False, {"erro": out or err_out or "Resposta inválida do runner"}
         if result.get("ok") and result.get("signature"):
             sig = result["signature"]
             link = f"https://explorer.solana.com/tx/{sig}"
-            return JsonResponse({
-                "ok": True,
-                "tipo": "real",
-                "signature": sig,
-                "link": link,
-                "mensagem": "Transação enviada e confirmada na mainnet.",
-            })
-        return JsonResponse({
-            "ok": False,
-            "erro": result.get("erro", "Transação falhou"),
-        }, status=400)
+            return True, {"sucesso": True, "signature": sig, "explorer": link}
+        return False, {"erro": result.get("erro", "Transação falhou")}
     except subprocess.TimeoutExpired:
-        return JsonResponse({"ok": False, "erro": "Timeout ao executar transação (90s)."}, status=504)
+        return False, {"erro": "Timeout ao executar transação (90s)."}
     except FileNotFoundError:
-        return JsonResponse({"ok": False, "erro": "Node/npx não encontrado. Instale Node.js e execute npm install em app/ts."}, status=503)
+        return False, {"erro": "Node/npx não encontrado. Instale Node.js e execute npm install em app/ts."}
     except Exception as e:
-        return JsonResponse({"ok": False, "erro": str(e)}, status=500)
+        return False, {"erro": str(e)}
+
+
+def _get_or_create_estabelecimento():
+    """Retorna o primeiro estabelecimento ativo ou cria um padrão."""
+    estab = Estabelecimento.objects.filter(ativo=True).first()
+    if not estab:
+        estab = Estabelecimento.objects.create(nome="Comércio Demo", ativo=True)
+    return estab
+
+
+@require_http_methods(["POST"])
+@csrf_exempt
+def creditar_moedas(request):
+    """
+    API para creditar moedas a partir do modal de clientes.
+    Payload: chave_privada, carteira_destino, valor_minimo, valor (SOL), moedas,
+             campanha, valor_compra (opc), cliente (opc: nome, telefone, email, canal, vip, idTokn).
+    Retorna: { sucesso, signature, explorer } ou { erro }.
+    """
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return JsonResponse({"erro": "Corpo da requisição JSON inválido"}, status=400)
+
+    chave = (data.get("chave_privada") or data.get("chave_privada_base58") or "").strip()
+    carteira_destino = (data.get("carteira_destino") or "").strip()
+    valor_minimo = data.get("valor_minimo", False)
+    if isinstance(valor_minimo, str):
+        valor_minimo = valor_minimo.lower() in ("1", "true", "yes")
+    valor_sol = data.get("valor") or data.get("valor_sol")
+    moedas = data.get("moedas")
+    campanha_nome = (data.get("campanha") or "").strip()
+    valor_compra = data.get("valor_compra")
+    cliente_data = data.get("cliente")
+
+    if not chave:
+        return JsonResponse({"erro": "Chave privada inválida ou vazia"}, status=400)
+    if not carteira_destino:
+        return JsonResponse({"erro": "Carteira destino é obrigatória"}, status=400)
+    if not re.match(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$", carteira_destino):
+        return JsonResponse({"erro": "Carteira destino inválida (formato base58)"}, status=400)
+    if valor_sol is None:
+        return JsonResponse({"erro": "Valor em SOL é obrigatório"}, status=400)
+    try:
+        v = float(valor_sol)
+        if v <= 0:
+            return JsonResponse({"erro": "Valor deve ser maior que 0"}, status=400)
+        valor_sol = v
+    except (TypeError, ValueError):
+        return JsonResponse({"erro": "valor deve ser um número"}, status=400)
+    if not campanha_nome:
+        return JsonResponse({"erro": "Campanha é obrigatória"}, status=400)
+
+    moedas_decimal = None
+    if moedas is not None:
+        try:
+            m = float(moedas)
+            if m <= 0:
+                return JsonResponse({"erro": "Moedas devem ser maiores que 0"}, status=400)
+            moedas_decimal = Decimal(str(m))
+        except (TypeError, ValueError):
+            return JsonResponse({"erro": "moedas deve ser um número"}, status=400)
+
+    valor_compra_decimal = None
+    if valor_compra is not None:
+        try:
+            vc = float(valor_compra)
+            if vc > 0:
+                valor_compra_decimal = Decimal(str(vc))
+        except (TypeError, ValueError):
+            pass
+
+    dados = {
+        "chave": chave,
+        "carteira_destino": carteira_destino,
+        "valor_minimo": valor_minimo,
+        "valor_sol": valor_sol,
+    }
+    sucesso, resp = _executar_transacao_mainnet(dados)
+    if not sucesso:
+        return JsonResponse(resp, status=400 if "erro" in resp else 502)
+
+    signature = resp.get("signature", "")
+
+    try:
+        with db_transaction.atomic():
+            id_tokn_default = (cliente_data or {}).get("idTokn") or f"CLT-{carteira_destino[:12]}"
+            cliente, _ = Cliente.objects.get_or_create(
+                carteira_phantom=carteira_destino,
+                defaults={
+                    "nome": (cliente_data or {}).get("nome") or f"Cliente {carteira_destino[:8]}...",
+                    "telefone": (cliente_data or {}).get("telefone") or "",
+                    "email": (cliente_data or {}).get("email") or "",
+                    "canal_principal": (cliente_data or {}).get("canal") or "",
+                    "vip": bool((cliente_data or {}).get("vip")),
+                    "id_tokn": id_tokn_default,
+                },
+            )
+            if cliente_data and not _:
+                cliente.nome = cliente_data.get("nome") or cliente.nome
+                cliente.telefone = cliente_data.get("telefone", cliente.telefone)
+                cliente.email = cliente_data.get("email", cliente.email)
+                cliente.canal_principal = cliente_data.get("canal", cliente.canal_principal)
+                cliente.vip = cliente_data.get("vip", cliente.vip)
+                cliente.id_tokn = cliente_data.get("idTokn", cliente.id_tokn)
+                cliente.save(update_fields=["nome", "telefone", "email", "canal_principal", "vip", "id_tokn", "atualizado_em"])
+
+            campanha, _ = Campanha.objects.get_or_create(
+                nome=campanha_nome,
+                defaults={"ativa": True},
+            )
+
+            estabelecimento = _get_or_create_estabelecimento()
+
+            Transacao.objects.create(
+                cliente=cliente,
+                campanha=campanha,
+                valor_compra=valor_compra_decimal,
+                moedas_creditadas=moedas_decimal or Decimal(str(valor_sol * 1000)),
+                signature=signature,
+                estabelecimento=estabelecimento,
+            )
+    except Exception as e:
+        return JsonResponse({"erro": f"Erro ao gravar no banco: {str(e)}"}, status=500)
+
+    return JsonResponse(resp)
+
+
+def base(request):
+    return render(request, 'app/base.html')
+
+def transacoes(request):
+    return render(request, 'app/transacoes.html')
+
+def campanhas(request):
+    return render(request, 'app/campanhas.html')
+
+def clientes(request):
+    return render(request, 'app/clientes.html')
+
+def config_estabelecimento(request):
+    return render(request, 'app/config_estabelecimento.html')
+
+def config_regra_padrao(request):
+    return render(request, 'app/config_regra_padrao.html')
+
+def configuracoes(request):
+    return render(request, 'app/configuracoes.html')
+
+def dashboard(request):
+    return render(request, 'app/dashboard.html')
