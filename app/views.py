@@ -45,7 +45,8 @@ def api_buscar_clientes(request):
 # Create your views here.
 def index(request):
     """Página inicial: mesmo conteúdo e KPIs do dashboard."""
-    return render(request, 'app/dashboard.html', _dashboard_context())
+    params = _get_dashboard_params(request)
+    return render(request, 'app/dashboard.html', _dashboard_context(**params))
 
 
 def cria_transacao(request):
@@ -382,37 +383,78 @@ def config_regra_padrao(request):
 def configuracoes(request):
     return render(request, 'app/configuracoes.html')
 
-def _dashboard_context():
-    """Contexto comum para index e dashboard (KPIs dos últimos 90 dias)."""
+def _parse_date(s):
+    """Retorna date ou None."""
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s.strip()[:10], '%Y-%m-%d').date()
+    except (ValueError, TypeError):
+        return None
+
+
+def _dashboard_context(period_days=None, date_from=None, date_to=None):
+    """Contexto para index e dashboard (período: 7/30/90 dias ou personalizado)."""
     agora = datetime.now() if not getattr(settings, 'USE_TZ', True) else timezone.now()
-    noventa_dias_atras = agora - timedelta(days=90)
 
-    clientes_ativos_count = Transacao.objects.filter(
-        criada_em__gte=noventa_dias_atras
-    ).aggregate(n=Count('cliente', distinct=True))['n'] or 0
+    if date_from is not None and date_to is not None:
+        dt_from = datetime.combine(date_from, datetime.min.time())
+        dt_to = datetime.combine(date_to, datetime.max.time())
+        periodo_personalizado = True
+        periodo_label = f"De {date_from.strftime('%d/%m/%Y')} até {date_to.strftime('%d/%m/%Y')}"
+    else:
+        period_days = period_days or 90
+        dt_from = agora - timedelta(days=period_days)
+        dt_to = agora
+        periodo_personalizado = False
+        periodo_label = None
 
-    # Soma moedas creditadas: últimos 90 dias vs período anterior (tudo antes de 90 dias)
-    moedas_ultimos_90 = Transacao.objects.filter(
-        criada_em__gte=noventa_dias_atras
-    ).aggregate(s=Sum('moedas_creditadas'))['s'] or Decimal('0')
-    moedas_anterior = Transacao.objects.filter(
-        criada_em__lt=noventa_dias_atras
-    ).aggregate(s=Sum('moedas_creditadas'))['s'] or Decimal('0')
+    qs_periodo = Transacao.objects.filter(criada_em__gte=dt_from, criada_em__lte=dt_to)
+
+    clientes_ativos_count = qs_periodo.values('cliente').distinct().count()
+
+    moedas_periodo = qs_periodo.aggregate(s=Sum('moedas_creditadas'))['s'] or Decimal('0')
+    moedas_anterior = Transacao.objects.filter(criada_em__lt=dt_from).aggregate(
+        s=Sum('moedas_creditadas')
+    )['s'] or Decimal('0')
 
     if moedas_anterior and moedas_anterior > 0:
-        variacao = (moedas_ultimos_90 - moedas_anterior) / moedas_anterior * 100
+        variacao = (moedas_periodo - moedas_anterior) / moedas_anterior * 100
         pct_vs_anterior = round(float(variacao), 1)
-    elif moedas_ultimos_90 > 0:
+    elif moedas_periodo > 0:
         pct_vs_anterior = 100.0
     else:
         pct_vs_anterior = 0.0
 
+    valor_compra_periodo = qs_periodo.aggregate(s=Sum('valor_compra'))['s'] or Decimal('0')
+
     return {
+        'periodo_dias': period_days,
+        'periodo_personalizado': periodo_personalizado,
+        'periodo_label': periodo_label,
+        'date_from': date_from,
+        'date_to': date_to,
         'clientes_ativos': clientes_ativos_count,
         'clientes_ativos_pct_vs_anterior': pct_vs_anterior,
+        'moedas_creditadas_90d': moedas_periodo,
+        'valor_compra_90d': valor_compra_periodo,
     }
 
 
+def _get_dashboard_params(request):
+    """Extrai period, date_from, date_to do request.GET."""
+    p = request.GET.get('period', '90')
+    if p == 'custom':
+        df = _parse_date(request.GET.get('from'))
+        dt = _parse_date(request.GET.get('to'))
+        if df and dt and df <= dt:
+            return {'date_from': df, 'date_to': dt}
+    if p in ('7', '30', '90'):
+        return {'period_days': 7 if p == '7' else (30 if p == '30' else 90)}
+    return {'period_days': 90}
+
+
 def dashboard(request):
-    """Dashboard com KPIs calculados a partir das transações."""
-    return render(request, 'app/dashboard.html', _dashboard_context())
+    """Dashboard com KPIs do período (GET period=7|30|90|custom&from=&to=, default 90)."""
+    params = _get_dashboard_params(request)
+    return render(request, 'app/dashboard.html', _dashboard_context(**params))

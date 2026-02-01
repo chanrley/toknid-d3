@@ -17,11 +17,24 @@
   </div>
 
   <div class="dash-filter">
-    <!-- Esses botões são estáticos por enquanto; depois podemos ligar com backend -->
-    <button class="dash-filter-pill is-active">Últimos 7 dias</button>
-    <button class="dash-filter-pill">30 dias</button>
-    <button class="dash-filter-pill">90 dias</button>
-    <button class="dash-filter-pill dash-filter-pill--ghost">Personalizado</button>
+    <a href="?period=7" class="dash-filter-pill{% if not periodo_personalizado and periodo_dias == 7 %} is-active{% endif %}">Últimos 7 dias</a>
+    <a href="?period=30" class="dash-filter-pill{% if not periodo_personalizado and periodo_dias == 30 %} is-active{% endif %}">30 dias</a>
+    <a href="?period=90" class="dash-filter-pill{% if not periodo_personalizado and periodo_dias == 90 %} is-active{% endif %}">90 dias</a>
+    <button type="button" id="dashFilterPersonalizado" class="dash-filter-pill dash-filter-pill--ghost{% if periodo_personalizado %} is-active{% endif %}">Personalizado</button>
+    <div id="dashFilterCustomPanel" class="dash-filter-custom{% if periodo_personalizado %} is-visible{% endif %}">
+      <form method="get" class="dash-filter-custom-form">
+        <input type="hidden" name="period" value="custom">
+        <label>
+          <span>De</span>
+          <input type="date" name="from" value="{{ date_from|date:'Y-m-d' }}" required>
+        </label>
+        <label>
+          <span>Até</span>
+          <input type="date" name="to" value="{{ date_to|date:'Y-m-d' }}" required>
+        </label>
+        <button type="submit" class="dash-filter-custom-btn">Aplicar</button>
+      </form>
+    </div>
   </div>
 </section>
 
@@ -30,16 +43,16 @@
   <div class="tokn-kpis dash-kpis">
     <div class="tokn-kpi">
       <div class="tokn-kpi-value">{{ clientes_ativos|default:0 }}</div>
-      <div class="tokn-kpi-label">CLIENTES ATIVOS (ÚLTIMOS 90 DIAS)</div>
+      <div class="tokn-kpi-label">CLIENTES ATIVOS{% if periodo_personalizado %} ({{ periodo_label }}){% else %} (ÚLTIMOS {{ periodo_dias }} DIAS){% endif %}</div>
       <div class="dash-kpi-meta {% if clientes_ativos_pct_vs_anterior >= 0 %}dash-kpi-meta--up{% else %}dash-kpi-meta--down{% endif %}">
         {% if clientes_ativos_pct_vs_anterior >= 0 %}+{% endif %}{{ clientes_ativos_pct_vs_anterior }}% vs período anterior (moedas creditadas)
       </div>
     </div>
 
     <div class="tokn-kpi">
-      <div class="tokn-kpi-value">12.450</div>
-      <div class="tokn-kpi-label">MOEDAS CREDITADAS</div>
-      <div class="dash-kpi-meta">R$ 6.225,00 em benefícios potenciais</div>
+      <div class="tokn-kpi-value">{{ moedas_creditadas_90d|floatformat:0 }}</div>
+      <div class="tokn-kpi-label">MOEDAS CREDITADAS{% if periodo_personalizado %} ({{ periodo_label }}){% else %} (ÚLTIMOS {{ periodo_dias }} DIAS){% endif %}</div>
+      <div class="dash-kpi-meta">R$ {{ valor_compra_90d|floatformat:2 }} em benefícios potenciais</div>
     </div>
 
     <div class="tokn-kpi">
@@ -299,4 +312,22 @@
 </button>
 </section>
 
+<script>
+(function(){
+  var btn = document.getElementById('dashFilterPersonalizado');
+  var panel = document.getElementById('dashFilterCustomPanel');
+  if (!btn || !panel) return;
+  btn.addEventListener('click', function(){
+    panel.classList.toggle('is-visible');
+    var from = panel.querySelector('input[name="from"]');
+    var to = panel.querySelector('input[name="to"]');
+    if (panel.classList.contains('is-visible') && !from.value && !to.value) {
+      var d = new Date();
+      to.value = d.toISOString().slice(0, 10);
+      d.setDate(d.getDate() - 30);
+      from.value = d.toISOString().slice(0, 10);
+    }
+  });
+})();
+</script>
 {% endblock %}

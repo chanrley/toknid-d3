@@ -24,7 +24,7 @@ class TransacaoAdminForm(forms.ModelForm):
 
 class TransacaoAdmin(admin.ModelAdmin):
     form = TransacaoAdminForm
-    list_display = ["cliente", "campanha", "moedas_creditadas", "signature", "criada_em"]
+    list_display = ["cliente", "campanha", "valor_compra", "moedas_creditadas", "signature", "criada_em"]
     list_filter = ["campanha", "criada_em"]
     search_fields = ["cliente__nome", "signature"]
     ordering = ["-criada_em"]
