@@ -206,6 +206,118 @@ window.toknUI = (function () {
   }
 
   // ============================================================
+  // BUSCAR CLIENTE – MODAL CRÉDITO
+  // ============================================================
+
+  let buscarClienteDebounce = null;
+
+  function toggleBuscarCliente() {
+    const panel = document.getElementById("toknBuscarClientePanel");
+    const input = document.getElementById("tokn-buscar-cliente-input");
+    const resultsEl = document.getElementById("tokn-buscar-cliente-results");
+    if (!panel || !input || !resultsEl) return;
+    const estavaEscondido = panel.classList.contains("is-hidden");
+    panel.classList.toggle("is-hidden", estavaEscondido ? false : true);
+    if (estavaEscondido) {
+      input.focus();
+      if (input.value.trim()) searchClientes(input.value.trim());
+      else resultsEl.innerHTML = '<div class="tokn-buscar-cliente-empty">Digite o nome do cliente para buscar</div>';
+    } else {
+      input.value = "";
+      resultsEl.innerHTML = "";
+    }
+  }
+
+  async function searchClientes(q) {
+    const resultsEl = document.getElementById("tokn-buscar-cliente-results");
+    if (!resultsEl) return;
+    if (!q) {
+      resultsEl.innerHTML = '<div class="tokn-buscar-cliente-empty">Digite o nome do cliente para buscar</div>';
+      return;
+    }
+    resultsEl.innerHTML = '<div class="tokn-buscar-cliente-empty">Buscando...</div>';
+    try {
+      const base = window.API_BASE_URL || window.location.origin;
+      const res = await fetch(`${base}/api/clientes/?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      const clientes = data.clientes || [];
+      if (clientes.length === 0) {
+        resultsEl.innerHTML = '<div class="tokn-buscar-cliente-empty">Nenhum cliente encontrado</div>';
+        return;
+      }
+      resultsEl.innerHTML = clientes.map((c) => {
+        const meta = [c.telefone, c.email].filter(Boolean).join(" · ") || "Sem contato";
+        return `<div class="tokn-buscar-cliente-item"
+          data-carteira="${escapeHtml(c.carteira_phantom || "")}"
+          data-nome="${escapeHtml(c.nome || "")}"
+          data-telefone="${escapeHtml(c.telefone || "")}"
+          data-email="${escapeHtml(c.email || "")}"
+          data-canal="${escapeHtml(c.canal || "")}"
+          data-vip="${c.vip ? '1' : '0'}"
+          data-id-tokn="${escapeHtml(c.idTokn || "")}">
+          <div class="tokn-buscar-cliente-nome">${escapeHtml(c.nome)}</div>
+          <div class="tokn-buscar-cliente-meta">${escapeHtml(meta)}</div>
+        </div>`;
+      }).join("");
+      resultsEl.querySelectorAll(".tokn-buscar-cliente-item").forEach((el) => {
+        el.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          selectCliente({
+            carteira_phantom: el.getAttribute("data-carteira") || "",
+            nome: el.getAttribute("data-nome") || "",
+            telefone: el.getAttribute("data-telefone") || "",
+            email: el.getAttribute("data-email") || "",
+            canal: el.getAttribute("data-canal") || "",
+            vip: el.getAttribute("data-vip") === "1",
+            idTokn: el.getAttribute("data-id-tokn") || "",
+          });
+        });
+      });
+    } catch (err) {
+      console.error("Erro ao buscar clientes:", err);
+      resultsEl.innerHTML = '<div class="tokn-buscar-cliente-empty">Erro ao buscar. Tente novamente.</div>';
+    }
+  }
+
+  function escapeHtml(s) {
+    if (s == null || s === undefined) return "";
+    const div = document.createElement("div");
+    div.textContent = String(s);
+    return div.innerHTML;
+  }
+
+  function selectCliente(cliente) {
+    const walletInput = document.getElementById("tokn-wallet-input");
+    const panel = document.getElementById("toknBuscarClientePanel");
+    const input = document.getElementById("tokn-buscar-cliente-input");
+    const carteira = (cliente.carteira_phantom || "").trim();
+    if (walletInput) walletInput.value = carteira;
+    setFoundClient({
+      nome: cliente.nome,
+      telefone: cliente.telefone || "",
+      email: cliente.email || "",
+      canal: cliente.canal || "",
+      vip: !!cliente.vip,
+      idTokn: cliente.idTokn || "",
+    });
+    if (panel) panel.classList.add("is-hidden");
+    if (input) input.value = "";
+    document.getElementById("tokn-buscar-cliente-results").innerHTML = "";
+  }
+
+  function initBuscarCliente() {
+    const input = document.getElementById("tokn-buscar-cliente-input");
+    if (!input) return;
+    input.addEventListener("input", () => {
+      clearTimeout(buscarClienteDebounce);
+      buscarClienteDebounce = setTimeout(() => {
+        searchClientes(input.value.trim());
+      }, 250);
+    });
+  }
+
+  // ============================================================
   // CREDITAR MOEDAS – INTEGRAÇÃO COM API
   // ============================================================
 
@@ -460,6 +572,7 @@ window.toknUI = (function () {
   document.addEventListener("DOMContentLoaded", function () {
     setupNav();
     initNewClientTabs();
+    initBuscarCliente();
     
     // Adicionar event listener ao botão de confirmar crédito
     // Usar delegação de eventos para garantir que funcione mesmo se o modal não estiver no DOM
@@ -487,6 +600,7 @@ window.toknUI = (function () {
     openCampaignModal,
     openSuccessModal,
     copySuccessLink,
+    toggleBuscarCliente,
     closeModals,
     soon,
     creditarMoedas,

@@ -184,10 +184,24 @@
           <button
             type="button"
             class="tokn-chip-action"
-            onclick="toknUI.soon('Busca por cliente')"
+            onclick="toknUI.toggleBuscarCliente()"
           >
             👤 Buscar cliente cadastrado
           </button>
+        </div>
+
+        <div id="toknBuscarClientePanel" class="tokn-buscar-cliente-panel is-hidden">
+          <label class="tokn-field-label" for="tokn-buscar-cliente-input">
+            Digite o nome do cliente
+          </label>
+          <input
+            id="tokn-buscar-cliente-input"
+            class="tokn-input tokn-input--full"
+            type="text"
+            placeholder="Ex.: João Silva"
+            autocomplete="off"
+          />
+          <div id="tokn-buscar-cliente-results" class="tokn-buscar-cliente-results"></div>
         </div>
 
         <label class="tokn-field-label" for="tokn-wallet-input">
@@ -266,9 +280,11 @@
         </label>
         <select id="tokn-campanha" class="tokn-input tokn-input--full">
           <option value="">Selecione uma campanha ativa</option>
-          <option value="Outubro em Dobro">Outubro em Dobro</option>
-          <option value="Cashback Fritella">Cashback Fritella</option>
-          <option value="Aniversariante do Mês">Aniversariante do Mês</option>
+          {% for campanha in campanhas_ativas %}
+          <option value="{{ campanha.nome }}">{{ campanha.nome }}</option>
+          {% empty %}
+          <option value="" disabled>Nenhuma campanha cadastrada</option>
+          {% endfor %}
         </select>
 
         <label class="tokn-field-label" for="tokn-valor-compra">

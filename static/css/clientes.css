@@ -1649,6 +1649,59 @@ body {
   color: #e5e7eb;
 }
 
+/* Painel de busca de cliente */
+.tokn-buscar-cliente-panel {
+  margin: 0.8rem 0;
+  padding: 0.8rem;
+  border-radius: 0.5rem;
+  background: #0b0b0b;
+  border: 1px solid #262626;
+}
+
+.tokn-buscar-cliente-panel.is-hidden {
+  display: none !important;
+}
+
+.tokn-buscar-cliente-results {
+  margin-top: 0.5rem;
+  max-height: 200px;
+  overflow-y: auto;
+  border-radius: 0.4rem;
+  background: #050505;
+}
+
+.tokn-buscar-cliente-item {
+  padding: 0.6rem 0.8rem;
+  cursor: pointer;
+  border-bottom: 1px solid #171717;
+  font-size: 0.9rem;
+}
+
+.tokn-buscar-cliente-item:last-child {
+  border-bottom: none;
+}
+
+.tokn-buscar-cliente-item:hover {
+  background: #111111;
+}
+
+.tokn-buscar-cliente-item .tokn-buscar-cliente-nome {
+  font-weight: 600;
+}
+
+.tokn-buscar-cliente-item .tokn-buscar-cliente-meta {
+  font-size: 0.75rem;
+  color: #9ca3af;
+  margin-top: 0.15rem;
+}
+
+.tokn-buscar-cliente-empty {
+  padding: 0.8rem;
+  color: #9ca3af;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
 /* Modal de sucesso (crédito confirmado) */
 .tokn-modal--success .tokn-modal-head {
   border-bottom-color: rgba(34, 197, 94, 0.3);

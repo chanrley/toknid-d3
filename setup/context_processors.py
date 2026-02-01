@@ -8,3 +8,9 @@ def api_config(request):
     if settings.DEBUG and base.rstrip("/").endswith("localhost"):
         base = request.build_absolute_uri("/").rstrip("/")
     return {"api_base_url": base}
+
+
+def campanhas_ativas(request):
+    """Disponibiliza campanhas ativas para o select do modal de crédito."""
+    from app.models import Campanha
+    return {"campanhas_ativas": Campanha.objects.filter(ativa=True).order_by("nome")}

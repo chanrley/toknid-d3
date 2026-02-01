@@ -65,6 +65,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'setup.context_processors.api_config',
+                'setup.context_processors.campanhas_ativas',
             ],
         },
     },

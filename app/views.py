@@ -12,6 +12,33 @@ import subprocess
 
 from app.models import Cliente, Campanha, Transacao, Estabelecimento
 
+
+def api_buscar_clientes(request):
+    """
+    API para buscar clientes por nome.
+    GET /api/clientes/?q=termo retorna JSON: { clientes: [{ id, nome, carteira_phantom, telefone, email, canal_principal, vip, id_tokn }] }
+    """
+    q = (request.GET.get("q") or "").strip()
+    clientes = []
+    if q:
+        clientes = Cliente.objects.filter(nome__icontains=q).order_by("nome")[:20]
+    return JsonResponse({
+        "clientes": [
+            {
+                "id": c.id,
+                "nome": c.nome,
+                "carteira_phantom": c.carteira_phantom,
+                "telefone": c.telefone or "",
+                "email": c.email or "",
+                "canal": c.canal_principal or "",
+                "vip": c.vip,
+                "idTokn": c.id_tokn or "",
+            }
+            for c in clientes
+        ]
+    })
+
+
 # Create your views here.
 def index(request):
     return render(request, 'app/dashboard.html')
@@ -288,7 +315,9 @@ def creditar_moedas(request):
                 cliente.email = cliente_data.get("email", cliente.email)
                 cliente.canal_principal = cliente_data.get("canal", cliente.canal_principal)
                 cliente.vip = cliente_data.get("vip", cliente.vip)
-                cliente.id_tokn = cliente_data.get("idTokn", cliente.id_tokn)
+                id_tokn_novo = cliente_data.get("idTokn", "")
+                if id_tokn_novo and id_tokn_novo.strip():
+                    cliente.id_tokn = id_tokn_novo.strip()
                 cliente.save(update_fields=["nome", "telefone", "email", "canal_principal", "vip", "id_tokn", "atualizado_em"])
 
             campanha, _ = Campanha.objects.get_or_create(

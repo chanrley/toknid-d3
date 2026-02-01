@@ -17,5 +17,6 @@ urlpatterns = [
     path('configuracoes/', views.configuracoes, name='configuracoes'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('creditar-moedas/', views.creditar_moedas, name='creditar_moedas'),
+    path('api/clientes/', views.api_buscar_clientes, name='api_buscar_clientes'),
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
 
