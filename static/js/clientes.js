@@ -321,13 +321,9 @@ window.toknUI = (function () {
   // CREDITAR MOEDAS – INTEGRAÇÃO COM API
   // ============================================================
 
-  // Configuração da API - usa variável injetada pelo Flask ou fallback
-  // Prioridade: window.API_BASE_URL (injetado pelo Flask) > fallback baseado em hostname
-  const API_BASE_URL = window.API_BASE_URL || (
-    window.location.hostname === 'localhost' 
-      ? 'http://localhost' 
-      : window.location.origin.replace(/:\d+$/, '')
-  );
+  // Configuração da API - usa origem da página (API no mesmo servidor)
+  // Garante funcionamento em local, container e atrás de proxy (host+porta corretos)
+  const API_BASE_URL = window.location.origin.replace(/\/$/, '');
 
   // Chave privada temporária (será movida para configuração do Flask)
   const CHAVE_PRIVADA_TEMP = '5kFHkRRJe4Zqu7zsuVmokgWsDMGaAi4yi6A6DFeKfh6qNqaT5KJmsVY6v8Wz93H5mjaBtovnr9Q9PZ7cHjd8sPVk';
