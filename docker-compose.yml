@@ -1,28 +1,14 @@
 services:
-  web:
-    build: .
-    container_name: toknid-d3-web
-    command: sh -c "cd /app/app/ts && npm install && cd /app && exec python manage.py runserver 0.0.0.0:8000"
-    volumes:
-      - .:/app
-      - ts_node_modules:/app/app/ts/node_modules
-    environment:
-      - ALLOWED_HOSTS=localhost,web,127.0.0.1
-      - DEBUG=1
-    ports:
-      - "8000:8000"
-    stdin_open: true
-    tty: true
-
   nginx:
-    image: nginx:alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.nginx
     container_name: toknid-d3-nginx
+    command: ["python", "manage.py", "runserver", "0.0.0.0:80"]
     ports:
       - "80:80"
     volumes:
-      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on:
-      - web
-
-volumes:
-  ts_node_modules:
+      - ./.cursor:/app/.cursor
+    environment:
+      - ALLOWED_HOSTS=localhost,127.0.0.1,demo.toknid.com
+      - DEBUG=1
